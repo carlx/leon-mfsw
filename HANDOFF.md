@@ -1,4 +1,4 @@
-# Handoff: stan projektu (2026-11-29, narzędzia: 2026-12-06)
+# Handoff: stan projektu (aktualizacja 2026-12-12)
 
 ## Gdzie jesteśmy
 
@@ -6,8 +6,10 @@
 - **Test na biurku działa w całości (27.11.2026):**
   aplikacja LeonCAN na Macu → USB → ESP32 „kierownica” → CAN → ESP32 „auto” → BLE HID →
   iPhone, gdzie Spotify reaguje na następny / poprzedni / play-pauza.
-- **Auto stoi na dworze, zima:** podsłuch CAN w prawdziwym aucie przesunięty **na wiosnę**.
-  Do tego czasu praca na biurku.
+- **Aktualnie (12.12.2026):** podsłuch w aucie zrobiony, kody przycisków wpisane, test z iPhone'em
+  działa, zasilanie po stacyjce poprowadzone, przetwornica ustawiona, OTA działa. **Następny krok:
+  montaż za radiem, plan i lista w `docs/montaz.md`.** Szczegóły dnia niżej w tym pliku.
+- ~~Auto stoi na dworze, zima: podsłuch przesunięty na wiosnę~~ (nieaktualne, zrobione 12.12.2026).
 
 ## Narzędzia i dodatkowe części (kupione na Allegro 06.12.2026, w drodze)
 
