@@ -7,7 +7,9 @@ telefonu klawisze multimedialne przez Bluetooth (jak pilot lub klawiatura z klaw
 Muzyka dalej idzie przez gniazdo AUX w podłokietniku, tak jak teraz: ten projekt nie dotyka dźwięku.
 
 - [Ustalenia](docs/ustalenia.md): co sprawdziliśmy i dlaczego taki plan.
-- [Części i połączenia](docs/polaczenia.md): lista zakupów, schemat, instrukcja dla osoby, która lutuje.
+- [Zamówienie](docs/zamowienie.md): wszystkie części w jednym zamówieniu (biurko, auto, wersja na stałe).
+- [Części i połączenia](docs/polaczenia.md): schemat, instrukcja dla osoby, która lutuje.
+- [Schemat testu na biurku](docs/schemat-biurko.md): dwa zestawy ESP32 + moduł CAN, kolory przewodów.
 
 ## Jak to działa
 
@@ -27,12 +29,18 @@ Muzyka dalej idzie przez gniazdo AUX w podłokietniku, tak jak teraz: ten projek
 
 ## Kolejność prac
 
-1. **Zakupy** wg [listy](docs/polaczenia.md#lista-części) (ok. 50 zł).
-2. **Zlutowanie** zestawu i ustawienie przetwornicy na 5 V przed podłączeniem ESP32.
-3. **Podsłuch magistrali**: podłączenie do CAN za radiem, laptop przez USB,
+Najpierw całość **bez lutowania** (moduły połączone przewodami Dupont, zasilanie z USB), dopiero gdy działa:
+wersja **polutowana** na stałe. Szczegóły: [Części i połączenia](docs/polaczenia.md).
+
+1. **Zakupy** wg [listy](docs/polaczenia.md#lista-części) (etap 1 ok. 50 zł, etap 2 ok. 20 zł).
+2. **Złożenie bez lutowania**: moduły połączone pin do pinu przewodami Dupont.
+3. **Podsłuch magistrali**: podłączenie do CAN za radiem, ESP32 zasilane z laptopa przez USB,
    naciskanie przycisków → odczytanie identyfikatora i kodów przycisków.
-4. **Firmware docelowy**: z odczytanymi kodami, parowanie z iPhone'em, test w aucie.
-5. **Montaż na stałe** za radiem lub w konsoli, zasilanie po stacyjce przez bezpiecznik.
+4. **Firmware docelowy**: z odczytanymi kodami, parowanie z iPhone'em, test w aucie
+   (zasilanie z ładowarki USB w zapalniczce).
+5. **Wersja polutowana** (znajomy): płytka uniwersalna, przetwornica ustawiona na 5 V przed
+   podłączeniem ESP32, bezpiecznik.
+6. **Montaż na stałe** za radiem lub w konsoli, zasilanie po stacyjce przez bezpiecznik.
 
 ## Status
 
@@ -41,5 +49,6 @@ Muzyka dalej idzie przez gniazdo AUX w podłokietniku, tak jak teraz: ten projek
 - [ ] Firmware: CAN → klawisze multimedialne BLE
 - [ ] Zdjęcie złącza za radiem, potwierdzenie przewodów CAN-H / CAN-L
 - [ ] Kody przycisków z prawdziwego auta
-- [ ] Test z iPhone'em i Spotify
+- [ ] Test z iPhone'em i Spotify (bez lutowania)
+- [ ] Wersja polutowana
 - [ ] Montaż na stałe

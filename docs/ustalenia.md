@@ -28,6 +28,49 @@ Data: 2026-11-22.
 | Raspberry Pi | Długi start (20–40 s), ryzyko uszkodzenia karty SD przy odcięciu zasilania, gorszy dźwięk z wyjścia słuchawkowego. |
 | Przyciski multimediów przez Bluetooth radia (AVRCP) | Radio nie ma Bluetootha do muzyki. |
 
+## Przyciski na kierownicy
+
+Ze zdjęć (22.11.2026), 8 przycisków:
+- lewe ramię: `vol −`, `▶`, `vol +`, `◀`;
+- prawe ramię: `↻` (źródło), `▲▲`, wyciszenie, `▼▼`.
+
+ESP32 tylko słucha, więc **każdy przycisk dalej robi to, co robi teraz** (w radiu lub w
+komputerze pokładowym), a ESP32 może do tego dołożyć akcję w telefonie. Dlatego do Spotify
+nadają się przyciski, które w trybie AUX nic nie robią.
+
+**Przypisanie obowiązujące od 12.12.2026 (test z iPhone'em w aucie, decyzje użytkownika):**
+
+| Przycisk | Kod 0x5C1 | ESP32 → telefon |
+|---|---|---|
+| `▲▲` | 04 | krótko **następny utwór**, przytrzymany **przewijanie do przodu** |
+| `▼▼` | 05 | krótko **poprzedni utwór**, przytrzymany **przewijanie do tyłu** |
+| `▶` | 02 | **play / pauza** |
+| wyciszenie | 2B | **play / pauza** (radio też się wycisza) |
+| `◀` | 03 | **Siri** (Voice Command 0xCF, klawisz trzymany jak przycisk boczny) |
+| `vol +` / `vol −` | 06 / 07 | **głośność telefonu** (radio też zmienia głośność; użytkownik tak chce) |
+| `↻` źródło | 01 | nic |
+
+Przewijanie działa tylko jako przytrzymany klawisz „następny/poprzedni”: płytka trzyma klawisz w telefonie,
+dopóki kierownica nie wyśle 00. Kody Fast Forward/Rewind (0xB3/0xB4) iOS ignoruje.
+
+Poprzednie przypisanie (06.12.2026, nieaktualne):
+
+| Przycisk | Teraz (przypuszczalnie) | ESP32 → telefon |
+|---|---|---|
+| `▲▲` | następna stacja / utwór CD, w AUX nic | **następny utwór** |
+| `▼▼` | poprzednia stacja / utwór CD, w AUX nic | **poprzedni utwór** |
+| `▶` | do sprawdzenia, w AUX prawdopodobnie nic | **play / pauza** |
+| `◀` | do sprawdzenia | nic (wolny, np. na później) |
+| wyciszenie | wycisza radio | nic |
+| `↻` źródło | przełącza radio / CD / AUX | nic (**nie** na play/pauzę: wyłączyłby AUX) |
+| `vol +` / `vol −` | głośność radia | nic (głośność zostaje w radiu) |
+
+Do sprawdzenia w aucie: co robią `▶` i `◀` w trybie radia i w trybie AUX.
+
+Możliwe później (firmware, bez zmian w aucie): podwójne kliknięcie i przytrzymanie. Koszt:
+pojedyncze kliknięcie przycisku z podwójnym działa z opóźnieniem ok. 0,4 s. Przytrzymanie
+wymaga, żeby kierownica powtarzała ramkę przy trzymaniu (sprawdzić podsłuchem).
+
 ## Wybrany plan
 
 - **Dźwięk**: bez zmian, przez AUX.

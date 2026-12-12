@@ -1,0 +1,3 @@
+// Skopiuj jako sekrety.h i wpisz własne hasło (min. 8 znaków). sekrety.h nie trafia do gita.
+#pragma once
+#define HASLO_OTA "zmien-to-haslo"
