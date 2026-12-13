@@ -34,6 +34,14 @@ Od strony przewodów (tak, jak się lutuje) lewa kolumna od góry:
 
 Od strony styków (wtyczka wyjęta z radia) to prawa kolumna, ta sama kolejność od góry.
 
+![Przewody za kostką](kostka-przewody.jpg)
+
+Kolory przewodów (zdjęcie 13.12.2026): **9 CAN-H cienki pomarańczowo-fioletowy, 10 CAN-L cienki
+pomarańczowo-brązowy, 12 masa gruby brązowy.** Czerwono-żółty obok to 15, stałe +12 V: nie ruszać.
+W komorze radia nie ma śrubki do masy, więc masa idzie z brązowego przewodu (żyła miedziana 1 mm²
+do IN−). Taśmę wiązki odwinąć na 10–12 cm; od kostki: masa (min. 3 cm od plastiku, lutować pierwszą,
+4–6 s), CAN-H, CAN-L, co 2–3 cm.
+
 ## Kolejność (kluczyk wyjęty)
 
 1. **Sprawdzić piny miernikiem** przed lutowaniem (tabela wyżej), potem zapłon wyłączyć.

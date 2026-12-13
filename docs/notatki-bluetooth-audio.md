@@ -69,6 +69,47 @@ być „głośnikiem Bluetooth” dla iPhone'a.
   albo żeby ESP32 włączał mu zasilanie (moduł z tranzystorem MOSFET), albo przejść na wariant 2.
 - Pilot BLE (ESP32) i odbiornik audio mogą być połączone z iPhone'em jednocześnie, bez konfliktu.
 
+## Ustalenia 13.12.2026 (realizacja po zakupie PCM5102A)
+
+Wybrany wariant 2. ESP32 zamontowane za radiem i działa (zasilanie po stacyjce przez rozgałęźnik
+w gnieździe 42, nie z pinu 15, więc uwaga o stałym 12 V z 11.12 jest nieaktualna).
+
+**Moduł:** [Mikrobot PCM5102A + zworki](https://allegro.pl/produkt/konwerter-mikrobot-pcm5102a-dekoder-dac-stereo-do-yoradio-zworki-289e53c2-bef8-486c-bec5-3d4987a5b680?offerId=17783128490),
+15,94 zł (13.12.2026). Przychodzi bez zalutowanych zworek H1L–H4L i z luźną listwą goldpin.
+Ustawić: FLT = L, DEMP = L, XSMT = H, FMT = L, od przodu SCK do GND. Sprawdzić na zdjęciu płytki.
+Połączenia: VIN, GND, BCK → GPIO26, LCK → GPIO25, DIN → GPIO22.
+
+**Dźwięki i komunikaty przez PCM5102A (do zrobienia razem z modułem):**
+- **Ostrzeżenie o akumulatorze** (ustalone, robimy):
+  - zapłon ON, silnik jeszcze nie pracuje: poniżej ok. 12,2 V „akumulator słaby”, poniżej
+    ok. 11,8 V „bardzo słaby”;
+  - silnik pracuje: poniżej ok. 13 V „alternator nie ładuje” (normalnie 13,8–14,5 V);
+  - źródło napięcia: ramka CAN 0x571, bajt 0 (hipoteza z podsłuchu, ok. 5 + 0,05 × wartość V;
+    potwierdzić) albo pewniej dzielnik rezystorowy z 12 V do wejścia analogowego ESP32;
+  - komunikat: kilka tonów albo krótkie nagranie głosu (ok. 20–30 KB w pamięci);
+  - grać z opóźnieniem ok. 5 s po zapłonie (radio startuje dłużej niż ESP32) albo po połączeniu
+    iPhone'a.
+- Pomysły do potwierdzenia: dźwięk startu, połączenie i rozłączenie iPhone'a, włączenie trybu
+  aktualizacji (⟳ 5 s). Ciszej niż muzyka.
+- Na postoju ESP32 jest wyłączone, więc akumulatora w nocy nie pilnuje.
+
+**AUX za radiem:**
+- Do niebieskiego bloku C wchodzą tylko 3 przewody: czarny, żółty, szaro-fioletowy (zdjęcie
+  `kostka-przewody.jpg`). Najpewniej L, P i masa audio (naklejka: 8 L, 9 P, 2 masa).
+- Radio samo przechodzi na AUX po wpięciu jacka w podłokietnik. Osobnego przewodu wykrywania nie
+  widać, więc wykrywanie idzie pewnie po tych samych przewodach.
+- Najprościej: wtyczka-zaślepka w gnieździe w podłokietniku (radio zawsze na AUX), dźwięk
+  wpięty lutem w przewody AUX za radiem. Stary odbiornik wtedy wypiąć.
+- Pomysł: ESP32 sam „wpina jacka” przez transoptor PC817. Po połączeniu iPhone'a radio
+  przechodzi na AUX, po rozłączeniu wraca do FM. Komunikat o akumulatorze mógłby wtedy na chwilę
+  przełączyć radio na AUX. Najpierw sprawdzić: (1) czy radio samo wraca do FM po wyjęciu jacka,
+  (2) pomiarem, który przewód i jak przełącza gniazdo.
+- Emulacja zmieniarki CD (piny DATA IN/OUT, CLOCK) odrzucona na razie: protokół daje tylko
+  numer płyty i utworu bez tytułu, linie 5 V, a radio pewnie wymagałoby przekodowania.
+- Możliwy pisk z alternatora: izolator pętli masy (15–25 zł) na wyjściu jack.
+- W wariancie 2 sterowanie pójdzie przez AVRCP zamiast BLE HID, więc Siri na ◀ najpewniej
+  zniknie. Program zajmuje już 92% partycji, więc trzeba sprawdzić, czy A2DP i OTA się zmieszczą.
+
 ## Do sprawdzenia
 
 1. Zdjęcie kostki quadlock za radiem: które przewody to AUX (L, P, masa) i czy jest przewód

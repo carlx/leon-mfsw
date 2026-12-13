@@ -1,4 +1,4 @@
-# Handoff: stan projektu (aktualizacja 2026-12-12)
+# Handoff: stan projektu (aktualizacja 2026-12-13)
 
 ## Gdzie jesteśmy
 
@@ -9,6 +9,13 @@
 - **Aktualnie (12.12.2026):** podsłuch w aucie zrobiony, kody przycisków wpisane, test z iPhone'em
   działa, zasilanie po stacyjce poprowadzone, przetwornica ustawiona, OTA działa. **Następny krok:
   montaż za radiem, plan i lista w `docs/montaz.md`.** Szczegóły dnia niżej w tym pliku.
+- **13.12.2026: zamontowane w aucie i działa, radio włożone.** Luty na przewodach za czarnym
+  blokiem: 9 CAN-H pomarańczowo-fioletowy, 10 CAN-L pomarańczowo-brązowy (Duponty żeńskie do
+  modułu), 12 masa gruby brązowy → IN− przetwornicy (w komorze radia nie ma śrubki do masy).
+  Zmierzone na końcówkach Duponta przy zapłonie: CAN-H ok. 2,2 V, CAN-L ok. 2,8 V.
+  Zostało: test przytrzymania ⟳ 5 s (OTA) w aucie, bezpiecznik 7,5 A → 2–3 A.
+- **Następny etap: PCM5102A** (muzyka przez ESP32 i komunikaty, w tym ostrzeżenie o słabym
+  akumulatorze). Plan w `docs/notatki-bluetooth-audio.md`, sekcja „Ustalenia 13.12.2026”.
 - ~~Auto stoi na dworze, zima: podsłuch przesunięty na wiosnę~~ (nieaktualne, zrobione 12.12.2026).
 
 ## Narzędzia i dodatkowe części (kupione na Allegro 06.12.2026, w drodze)
