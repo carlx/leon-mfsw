@@ -96,14 +96,30 @@ Połączenia: VIN, GND, BCK → GPIO26, LCK → GPIO25, DIN → GPIO22.
 **AUX za radiem:**
 - Do niebieskiego bloku C wchodzą tylko 3 przewody: czarny, żółty, szaro-fioletowy (zdjęcie
   `kostka-przewody.jpg`). Najpewniej L, P i masa audio (naklejka: 8 L, 9 P, 2 masa).
-- Radio samo przechodzi na AUX po wpięciu jacka w podłokietnik. Osobnego przewodu wykrywania nie
-  widać, więc wykrywanie idzie pewnie po tych samych przewodach.
-- Najprościej: wtyczka-zaślepka w gnieździe w podłokietniku (radio zawsze na AUX), dźwięk
-  wpięty lutem w przewody AUX za radiem. Stary odbiornik wtedy wypiąć.
-- Pomysł: ESP32 sam „wpina jacka” przez transoptor PC817. Po połączeniu iPhone'a radio
-  przechodzi na AUX, po rozłączeniu wraca do FM. Komunikat o akumulatorze mógłby wtedy na chwilę
-  przełączyć radio na AUX. Najpierw sprawdzić: (1) czy radio samo wraca do FM po wyjęciu jacka,
-  (2) pomiarem, który przewód i jak przełącza gniazdo.
+- **Sprawdzone 13.12.2026: wpięcie jacka NIE przełącza radia na AUX** (wcześniejsze założenie
+  błędne). Wtyczka-zaślepka i przełączanie transoptorem odpadają. Dźwięk wpięty lutem w przewody
+  AUX za radiem, stary odbiornik wypiąć.
+- **Przytrzymanie ⟳ na kierownicy przełącza źródła radia** (ramka 0x5C1, kod 01). Pomysł: ESP32
+  sam wysyła tę ramkę po CAN (tryb NORMAL zamiast LISTEN_ONLY), np. po połączeniu iPhone'a
+  przełącza radio na AUX. Do tego ESP32 musi wiedzieć, jakie źródło jest teraz: podsłuch z
+  włożonym radiem przy przełączaniu źródeł, szukać ramki stanu radia. Wcześniejsze podsłuchy były
+  bez radia, więc ramek radia jeszcze nie znamy.
+
+### Plan: automatyczne przełączanie radia na AUX przez CAN (ustalone 13.12.2026, robimy)
+
+1. **Podsłuch przez WiFi** (nowa funkcja programu, wgrana przez OTA): w trybie „Leon-OTA” ESP32
+   wysyła odebrane ramki CAN do laptopa, który je zapisuje. Bez wyjmowania radia. Przyda się też
+   do podsłuchu w czasie jazdy (temperatura, prędkość, drzwi).
+2. **Podsłuch z włożonym radiem:** przełączać źródła (FM, CD, AUX) przyciskiem radia i ⟳ na
+   kierownicy, zanotować kolejność źródeł. Szukać ramki stanu radia, która zmienia się ze źródłem.
+3. **Funkcja „przełącz na AUX”:** ESP32 wysyła 0x5C1 = 01, potem 00 (jak przytrzymanie ⟳), aż
+   ramka stanu radia pokaże AUX. Wywołanie: po połączeniu iPhone'a i przed komunikatem (np. słaby
+   akumulator), potem ewentualnie powrót do poprzedniego źródła.
+4. **Zapasowo, jeśli ramki stanu nie ma:** stała liczba naciśnięć ⟳ od znanego źródła (mniej
+   pewne).
+5. **Bezpieczeństwo nadawania:** TWAI w trybie NORMAL tylko na czas wysyłki albo z limitem (np.
+   maks. kilka ramek na sekundę, maks. N prób na jedno przełączanie), żadnego nadawania w pętli;
+   przy błędach magistrali (bus-off) przestać nadawać do następnego zapłonu.
 - Emulacja zmieniarki CD (piny DATA IN/OUT, CLOCK) odrzucona na razie: protokół daje tylko
   numer płyty i utworu bez tytułu, linie 5 V, a radio pewnie wymagałoby przekodowania.
 - Możliwy pisk z alternatora: izolator pętli masy (15–25 zł) na wyjściu jack.

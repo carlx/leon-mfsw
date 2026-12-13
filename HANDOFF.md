@@ -13,9 +13,24 @@
   blokiem: 9 CAN-H pomarańczowo-fioletowy, 10 CAN-L pomarańczowo-brązowy (Duponty żeńskie do
   modułu), 12 masa gruby brązowy → IN− przetwornicy (w komorze radia nie ma śrubki do masy).
   Zmierzone na końcówkach Duponta przy zapłonie: CAN-H ok. 2,2 V, CAN-L ok. 2,8 V.
-  Zostało: test przytrzymania ⟳ 5 s (OTA) w aucie, bezpiecznik 7,5 A → 2–3 A.
+  Przytrzymanie ⟳ 5 s w aucie sprawdzone 13.12.2026: sieć „Leon-OTA” widoczna (radio może przy
+  tym zmienić źródło). Zostało: bezpiecznik 7,5 A → 2–3 A.
+- **13.12.2026 nowy program (test na płytce KIEROWNICA, jeszcze nie w aucie):**
+  - podsłuch przez WiFi: w trybie „Leon-OTA” port 2323, każda ramka z czasem;
+    `tools/podsluch-wifi.sh [sekundy]`, plik w `~/Documents/LeonCAN-logi` (poza repo, VIN);
+    na biurku 98–99 ramek/s bez strat;
+  - powrót do poprzedniej wersji: program wgrany przez WiFi potwierdza się sam po 20 s z ramkami
+    CAN; zawieszenie lub restart wcześniej = powrót do poprzedniej (sprawdzone: app0 → reset → app1);
+  - naprawiony błąd wgrywania przez WiFi: abort() przy 1–11% (pierwszy printf sterownika WiFi w
+    trakcie zapisu flash) i zerwane połączenie przy 7% (Bluetooth na czas wgrywania wyłączany).
+    **Program w aucie ma jeszcze ten błąd:** wgranie do auta może się nie udać za pierwszym razem
+    (płytka wtedy wraca do starej wersji, nic się nie psuje), powtarzać do skutku;
+  - Mac przełączony na „Leon-OTA” nie ma internetu: skrypty uruchamia użytkownik (`! …`), same
+    wracają do domowego WiFi.
 - **Następny etap: PCM5102A** (muzyka przez ESP32 i komunikaty, w tym ostrzeżenie o słabym
   akumulatorze). Plan w `docs/notatki-bluetooth-audio.md`, sekcja „Ustalenia 13.12.2026”.
+- **Też w planie:** automatyczne przełączanie radia na AUX przez CAN (ESP32 wysyła ⟳), najpierw
+  podsłuch przez WiFi z włożonym radiem. Wpięcie jacka NIE przełącza radia na AUX.
 - ~~Auto stoi na dworze, zima: podsłuch przesunięty na wiosnę~~ (nieaktualne, zrobione 12.12.2026).
 
 ## Narzędzia i dodatkowe części (kupione na Allegro 06.12.2026, w drodze)

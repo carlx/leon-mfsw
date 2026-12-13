@@ -89,7 +89,7 @@ przewodów.
 4. Radio gra (ewentualnie kod).
 5. iPhone: „Kierownica Leon” połączona.
 6. Przyciski: ▶ i 🔇 play/pauza, ▲▲/▼▼ krótko utwór, przytrzymane przewijanie, vol± głośność, ◀ Siri.
-7. **Przytrzymać ⟳ 5 s:** na laptopie pojawia się sieć „Leon-OTA” (jeszcze niesprawdzone w aucie).
+7. **Przytrzymać ⟳ 5 s:** na laptopie pojawia się sieć „Leon-OTA” (sprawdzone w aucie 13.12.2026).
 8. Kluczyk OFF: dioda ESP32 gaśnie.
 
 Potem wsunąć radio bez przygniatania przewodów i powtórzyć krótki test.
@@ -99,6 +99,10 @@ Potem wsunąć radio bez przygniatania przewodów i powtórzyć krótki test.
 1. Zapłon ON, przytrzymać ⟳ 5 s (albo przez USB polecenie `OTA ON`).
 2. Na laptopie: `tools/wgraj-przez-wifi.sh` (kompiluje, łączy z „Leon-OTA”, wgrywa, wraca do WiFi).
 3. Hasło sieci w `firmware/leon/sekrety.h` (poza gitem). Sieć sama znika po 10 min.
+4. Nowa wersja potwierdza się sama po 20 s pracy z zapłonem. Jeśli się zawiesi wcześniej, po
+   ponownym włączeniu zapłonu ESP32 wraca do poprzedniej wersji.
+5. **Podsłuch przez WiFi:** zapłon ON, ⟳ 5 s, na laptopie `tools/podsluch-wifi.sh 600`
+   (10 minut, Ctrl+C wcześniej). Plik w `~/Documents/LeonCAN-logi`.
 
 ## Zrobione wcześniej (12.12.2026)
 

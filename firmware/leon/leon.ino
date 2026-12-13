@@ -12,7 +12,8 @@
 //                   SPEED 50|100|125|250|500|AUTO              (obie: prędkość CAN w kbit/s)
 //                   SNIFF ON|OFF                               (auto: podsłuch wszystkich ramek)
 //                   SZUM ON|OFF                                (kierownica: udawany ruch auta)
-//                   OTA ON|OFF                                 (obie: sieć WiFi do aktualizacji)
+//                   OTA ON|OFF                                 (obie: sieć WiFi do aktualizacji
+//                                                               i podsłuchu przez WiFi, port 2323)
 //   płytka -> Mac:  ROLE KIEROWNICA|AUTO
 //                   TX <NAZWA> <OK|blad>                       (kierownica)
 //                   RX <dane hex> <NAZWA|?> <AKCJA|-> <BT|NOBT> (auto)
@@ -36,7 +37,12 @@
 #include "esp_mac.h"
 #include <WiFi.h>
 #include <ArduinoOTA.h>
+#include "esp_ota_ops.h"
 #include "sekrety.h"   // HASLO_OTA (poza gitem, wzór: sekrety.h.przyklad)
+
+// Test na biurku (płytka KIEROWNICA): 1 = udaje płytkę AUTO i co 10 ms podsuwa zmyśloną ramkę
+// 0x123, żeby sprawdzić podsłuch przez WiFi i potwierdzanie wersji bez auta. Do auta zawsze 0.
+#define TEST_NA_BIURKU 0
 
 static const gpio_num_t PIN_TX = GPIO_NUM_5;   // -> CAN TX modułu
 static const gpio_num_t PIN_RX = GPIO_NUM_4;   // <- CAN RX modułu
@@ -433,6 +439,70 @@ static volatile bool otaTrwa = false;
 static uint32_t otaOd = 0;
 static uint32_t przyciskOtaOd = 0;   // kiedy wciśnięto ⟳ (0 = nie jest trzymany)
 
+// Podsłuch przez WiFi: w sieci „Leon-OTA” laptop łączy się z 192.168.4.1:2323 (tools/podsluch-wifi.sh)
+// i dostaje KAŻDĄ ramkę CAN, linia "<ms> <ID> <dane hex|->", a co sekundę "# <ms> ramek=… pominiete=…
+// bt=ON|OFF". Póki laptop jest połączony, sieć się nie wyłącza. Tylko słuchanie: nic nie nadaje na CAN.
+static const uint16_t PORT_PODSLUCHU = 2323;
+static WiFiServer serwerPodsluchu(PORT_PODSLUCHU);
+static WiFiClient klientPodsluchu;
+static char buforWifi[6144];
+static size_t ileWifi = 0;
+static uint32_t ramekWifi = 0, pominieteWifi = 0, ostatnioWifi = 0, raportWifi = 0;
+
+static bool podsluchWifi() { return otaWl && !otaTrwa && klientPodsluchu.connected(); }
+
+static void dopiszWifi(const char *linia, size_t n) {
+  if (ileWifi + n > sizeof buforWifi) {
+    pominieteWifi++;
+    return;
+  }
+  memcpy(buforWifi + ileWifi, linia, n);
+  ileWifi += n;
+}
+
+static void ramkaWifi(const twai_message_t &m) {
+  if (!podsluchWifi() || m.rtr) return;
+  char linia[48];
+  int n = snprintf(linia, sizeof linia, m.extd ? "%lu %08lX " : "%lu %03lX ", (unsigned long)millis(),
+                   (unsigned long)m.identifier);
+  uint8_t dlc = m.data_length_code > 8 ? 8 : m.data_length_code;
+  for (int i = 0; i < dlc; i++) n += snprintf(linia + n, sizeof linia - n, "%02X", m.data[i]);
+  if (dlc == 0) linia[n++] = '-';
+  linia[n++] = '\n';
+  ramekWifi++;
+  dopiszWifi(linia, n);
+}
+
+static void pilnujPodsluchuWifi() {
+  if (serwerPodsluchu.hasClient()) {
+    WiFiClient nowy = serwerPodsluchu.accept();
+    if (klientPodsluchu.connected()) {
+      nowy.stop();   // jeden laptop naraz
+    } else {
+      klientPodsluchu = nowy;
+      klientPodsluchu.setNoDelay(true);
+      ileWifi = ramekWifi = pominieteWifi = 0;
+      raportWifi = millis();
+      Serial.println("DIAG PODSLUCH WIFI POLACZONY");
+    }
+  }
+  if (!podsluchWifi()) return;
+  otaOd = millis();   // laptop słucha: nie wyłączaj sieci
+  if (millis() - raportWifi >= 1000) {
+    raportWifi = millis();
+    char linia[80];
+    int n = snprintf(linia, sizeof linia, "# %lu ramek=%lu pominiete=%lu bt=%s\n", (unsigned long)millis(),
+                     (unsigned long)ramekWifi, (unsigned long)pominieteWifi, btPolaczony ? "ON" : "OFF");
+    ramekWifi = pominieteWifi = 0;
+    dopiszWifi(linia, n);
+  }
+  if (ileWifi && (ileWifi > 2048 || millis() - ostatnioWifi >= 50)) {
+    klientPodsluchu.write((const uint8_t *)buforWifi, ileWifi);
+    ileWifi = 0;
+    ostatnioWifi = millis();
+  }
+}
+
 static void wlaczOta() {
   if (otaWl) return;
   WiFi.mode(WIFI_AP);
@@ -443,10 +513,26 @@ static void wlaczOta() {
   }
   ArduinoOTA.setHostname("leon");
   ArduinoOTA.setPassword(HASLO_OTA);
-  ArduinoOTA.onStart([]() { otaTrwa = true; Serial.println("OTA START"); });
+  // Na czas wgrywania Bluetooth wyłączony: radio ESP32 dzieli się między WiFi i BLE, a przy zapisie do
+  // pamięci łącze z laptopem potrafiło się zerwać (test na biurku 13.12.2026, 7%, broken pipe).
+  // Po wgraniu płytka i tak się restartuje; po błędzie też restart, żeby Bluetooth wrócił.
+  ArduinoOTA.setTimeout(3000);
+  ArduinoOTA.onStart([]() {
+    otaTrwa = true;
+    Serial.println("OTA START");
+    if (!kierownica) BLE.end();
+  });
   ArduinoOTA.onEnd([]() { Serial.println("OTA KONIEC"); });
-  ArduinoOTA.onError([](ota_error_t e) { otaTrwa = false; Serial.printf("OTA BLAD %u\n", (unsigned)e); });
+  ArduinoOTA.onError([](ota_error_t e) {
+    otaTrwa = false;
+    Serial.printf("OTA BLAD %u\n", (unsigned)e);
+    if (!kierownica) {
+      Serial.flush();
+      ESP.restart();
+    }
+  });
   ArduinoOTA.begin();
+  serwerPodsluchu.begin();
   otaWl = true;
   otaOd = millis();
   Serial.printf("OTA ON %s %s\n", NAZWA_WIFI, WiFi.softAPIP().toString().c_str());
@@ -454,6 +540,8 @@ static void wlaczOta() {
 
 static void wylaczOta() {
   if (!otaWl) return;
+  klientPodsluchu.stop();
+  serwerPodsluchu.end();
   ArduinoOTA.end();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -469,7 +557,36 @@ static void pilnujOta() {
   }
   if (!otaWl) return;
   ArduinoOTA.handle();
+  pilnujPodsluchuWifi();
   if (!otaTrwa && millis() - otaOd > OTA_CZAS_MS) wylaczOta();
+}
+
+// ---------------------------------------------------------------- powrót do poprzedniej wersji
+// Program wgrany przez WiFi startuje jako „do sprawdzenia”. Potwierdza się sam po 20 s pracy, jeśli
+// w tym czasie przyszła choć jedna ramka CAN (w aucie przy zapłonie zawsze). Jeśli nowa wersja się
+// zawiesi albo zrestartuje wcześniej, przy następnym starcie ESP32 wraca do poprzedniej wersji.
+// Wgrana przez USB nie wymaga potwierdzenia.
+extern "C" bool verifyRollbackLater() { return true; }
+
+static uint32_t ramekCan = 0;
+static bool wersjaPotwierdzona = false;
+static const uint32_t POTWIERDZ_PO_MS = TEST_NA_BIURKU ? 120000 : 20000;   // na biurku czas na test powrotu
+
+static const char *stanWersji() {
+  esp_ota_img_states_t s;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &s) != ESP_OK) return "USB";
+  return s == ESP_OTA_IMG_PENDING_VERIFY ? "DO_SPRAWDZENIA" : "OK";
+}
+
+static void potwierdzWersje() {
+  if (wersjaPotwierdzona || millis() < POTWIERDZ_PO_MS) return;
+  if (!kierownica && ramekCan == 0) return;   // AUTO: CAN musi działać
+  wersjaPotwierdzona = true;
+  esp_ota_img_states_t s;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &s) == ESP_OK && s == ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    Serial.println("DIAG WERSJA POTWIERDZONA");
+  }
 }
 
 // ---------------------------------------------------------------- USB
@@ -485,6 +602,7 @@ static void przedstawSie() {
     Serial.printf("DIAG ACK %s\n", AUTO_POTWIERDZA_RAMKI ? "ON" : "OFF");
   }
   Serial.printf("OTA %s\n", otaWl ? "ON" : "OFF");
+  Serial.printf("WERSJA %s %s %s %s\n", __DATE__, __TIME__, esp_ota_get_running_partition()->label, stanWersji());
 }
 
 static void obsluzPolecenie(String linia) {
@@ -566,7 +684,22 @@ static void odbierzCan() {
     Serial.println("DIAG PUSZCZONY PO CZASIE");
   }
   twai_message_t m;
+#if TEST_NA_BIURKU
+  static uint32_t ostatniaTestowa = 0;
+  if (millis() - ostatniaTestowa >= 10) {   // zmyślona ramka zamiast auta
+    ostatniaTestowa = millis();
+    twai_message_t t = {};
+    t.identifier = 0x123;
+    t.data_length_code = 2;
+    t.data[0] = (uint8_t)(millis() / 1000);
+    t.data[1] = (uint8_t)(millis() / 10);
+    ramekCan++;
+    ramkaWifi(t);
+  }
+#endif
   while (twai_receive(&m, 0) == ESP_OK) {
+    ramekCan++;
+    ramkaWifi(m);
     if (podsluch) zglosRamke(m);
     if (m.identifier != ID_PRZYCISKI || m.extd || m.rtr || m.data_length_code < 1) continue;
     uint8_t kod = m.data[0];
@@ -606,9 +739,15 @@ void setup() {
   Serial.setTxBufferSize(8192);   // zapas na podsłuch (musi być przed begin)
   Serial.begin(115200);
   delay(200);
+  // Pierwszy printf tutaj, w zwykłym zadaniu: inaczej sterownik WiFi, logując coś w trakcie zapisu
+  // nowego programu (OTA), tworzył blokadę stdout w niedozwolonym momencie i płytka robiła abort()
+  // przy ok. 1–11% wgrywania (test na biurku 13.12.2026). Komunikaty WiFi i tak są niepotrzebne.
+  printf("\n");
+  fflush(stdout);
+  esp_log_level_set("wifi", ESP_LOG_NONE);
   uint8_t mac[6];
   esp_efuse_mac_get_default(mac);
-  kierownica = memcmp(mac, MAC_KIEROWNICA, 6) == 0;
+  kierownica = !TEST_NA_BIURKU && memcmp(mac, MAC_KIEROWNICA, 6) == 0;
 
   startCan();
   if (!kierownica) startBluetooth();
@@ -619,6 +758,7 @@ void loop() {
   czytajUsb();
   pilnujCan();
   pilnujOta();
+  potwierdzWersje();
   if (kierownica) {
     nadajSzum();
   } else {
