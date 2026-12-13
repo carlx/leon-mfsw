@@ -38,6 +38,7 @@
 #include <WiFi.h>
 #include <ArduinoOTA.h>
 #include "esp_ota_ops.h"
+#include <lwip/sockets.h>
 #include "sekrety.h"   // HASLO_OTA (poza gitem, wzór: sekrety.h.przyklad)
 
 // Test na biurku (płytka KIEROWNICA): 1 = udaje płytkę AUTO i co 10 ms podsuwa zmyśloną ramkę
@@ -448,8 +449,20 @@ static WiFiClient klientPodsluchu;
 static char buforWifi[6144];
 static size_t ileWifi = 0;
 static uint32_t ramekWifi = 0, pominieteWifi = 0, ostatnioWifi = 0, raportWifi = 0;
+static uint32_t postepWifi = 0;           // kiedy ostatnio coś faktycznie poszło do laptopa
+static const uint32_t ZASTOJ_WIFI_MS = 5000;   // tyle bez postępu = laptop zniknął, zamknij połączenie
+// Diagnostyka zerwań (podawana przy następnym połączeniu): ile razy laptop odłączył się od sieci
+// płytki, kod przyczyny z WiFi przy ostatnim razie (np. 8 = laptop sam wyszedł, 200 = brak sygnału)
+// i ile razy płytka zamknęła połączenie z powodu zastoju.
+static volatile uint32_t odlaczenWifi = 0;
+static volatile uint16_t powodOdlaczenia = 0;
+static uint32_t zastojowWifi = 0;
+static uint32_t restartSieciOd = 0;   // 0 = nie trzeba; inaczej kiedy laptop się odłączył
+static bool restartMimoKlientow = false;   // po zastoju: restart nawet gdy laptop „wisi” w sieci
 
 static bool podsluchWifi() { return otaWl && !otaTrwa && klientPodsluchu.connected(); }
+static const char *stanWersji();
+static const char *przyczynaStartu();
 
 static void dopiszWifi(const char *linia, size_t n) {
   if (ileWifi + n > sizeof buforWifi) {
@@ -474,6 +487,13 @@ static void ramkaWifi(const twai_message_t &m) {
 }
 
 static void pilnujPodsluchuWifi() {
+  static uint32_t znaneOdlaczenia = 0;
+  if (odlaczenWifi != znaneOdlaczenia) {   // zdarzenie WiFi tylko liczy, wypisujemy tutaj
+    znaneOdlaczenia = odlaczenWifi;
+    Serial.printf("DIAG WIFI LAPTOP ODLACZONY powod=%u (razem %lu)\n", (unsigned)powodOdlaczenia,
+                  (unsigned long)znaneOdlaczenia);
+    restartSieciOd = millis();
+  }
   if (serwerPodsluchu.hasClient()) {
     WiFiClient nowy = serwerPodsluchu.accept();
     if (klientPodsluchu.connected()) {
@@ -482,12 +502,29 @@ static void pilnujPodsluchuWifi() {
       klientPodsluchu = nowy;
       klientPodsluchu.setNoDelay(true);
       ileWifi = ramekWifi = pominieteWifi = 0;
-      raportWifi = millis();
+      raportWifi = postepWifi = millis();
       Serial.println("DIAG PODSLUCH WIFI POLACZONY");
+      char linia[160];   // pierwsza linia: która wersja programu działa (sprawdzenie po wgraniu)
+      int n = snprintf(linia, sizeof linia,
+                       "# WERSJA %s %s %s %s START %s PO %lu s ODLACZEN %lu POWOD %u ZASTOJOW %lu\n",
+                       __DATE__, __TIME__, esp_ota_get_running_partition()->label, stanWersji(),
+                       przyczynaStartu(), (unsigned long)(millis() / 1000), (unsigned long)odlaczenWifi,
+                       (unsigned)powodOdlaczenia, (unsigned long)zastojowWifi);
+      dopiszWifi(linia, n);
     }
   }
   if (!podsluchWifi()) return;
   otaOd = millis();   // laptop słucha: nie wyłączaj sieci
+  if (millis() - postepWifi > ZASTOJ_WIFI_MS) {
+    // Laptop nic nie odbiera (np. wypadł z sieci): zamknij, żeby mógł połączyć się od nowa.
+    zastojowWifi++;
+    Serial.printf("DIAG PODSLUCH WIFI ZASTOJ, zamykam (zostalo %u B)\n", (unsigned)ileWifi);
+    klientPodsluchu.stop();
+    ileWifi = 0;
+    restartSieciOd = millis();   // laptop mógł wypaść bez pożegnania: odśwież sieć
+    restartMimoKlientow = true;
+    return;
+  }
   if (millis() - raportWifi >= 1000) {
     raportWifi = millis();
     char linia[80];
@@ -497,9 +534,22 @@ static void pilnujPodsluchuWifi() {
     dopiszWifi(linia, n);
   }
   if (ileWifi && (ileWifi > 2048 || millis() - ostatnioWifi >= 50)) {
-    klientPodsluchu.write((const uint8_t *)buforWifi, ileWifi);
-    ileWifi = 0;
+    // Bez czekania: wyślij tyle, ile się zmieści, resztę zostaw na następny raz. Zwykłe write() potrafi
+    // czekać na laptopa kilkanaście sekund, a wtedy stoi cała pętla (przyciski!). W aucie przy pracującym
+    // silniku podsłuch stawał po ok. 1 s (13.12.2026).
     ostatnioWifi = millis();
+    int wyslane = send(klientPodsluchu.fd(), buforWifi, ileWifi, MSG_DONTWAIT);
+    if (wyslane > 0) {
+      memmove(buforWifi, buforWifi + wyslane, ileWifi - wyslane);
+      ileWifi -= wyslane;
+      postepWifi = millis();
+    } else if (wyslane < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+      Serial.printf("DIAG PODSLUCH WIFI BLAD %d, zamykam\n", errno);
+      klientPodsluchu.stop();
+      ileWifi = 0;
+    }
+  } else if (!ileWifi) {
+    postepWifi = millis();   // nic do wysłania to nie zastój
   }
 }
 
@@ -511,6 +561,10 @@ static void wlaczOta() {
     WiFi.mode(WIFI_OFF);
     return;
   }
+  // Nadawanie trochę słabsze niż pełne (19,5 dBm): mniejsze skoki prądu, a zasięg wystarcza na kabinę.
+  // 8,5 dBm (13.12.2026) okazało się za słabe zza deski przy pracującym silniku; restartu ze spadku
+  // napięcia nie było (przyczyna startu w linii # WERSJA).
+  WiFi.setTxPower(WIFI_POWER_15dBm);
   ArduinoOTA.setHostname("leon");
   ArduinoOTA.setPassword(HASLO_OTA);
   // Na czas wgrywania Bluetooth wyłączony: radio ESP32 dzieli się między WiFi i BLE, a przy zapisie do
@@ -531,6 +585,14 @@ static void wlaczOta() {
       ESP.restart();
     }
   });
+  static bool zdarzenia = false;
+  if (!zdarzenia) {
+    zdarzenia = true;
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+      odlaczenWifi++;
+      powodOdlaczenia = info.wifi_ap_stadisconnected.reason;
+    }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
+  }
   ArduinoOTA.begin();
   serwerPodsluchu.begin();
   otaWl = true;
@@ -558,6 +620,20 @@ static void pilnujOta() {
   if (!otaWl) return;
   ArduinoOTA.handle();
   pilnujPodsluchuWifi();
+  // Po zerwaniu (np. laptop wypadł z zasięgu) sieć płytki potrafi już nie wpuścić tego samego laptopa,
+  // aż do jej restartu (test na biurku 13.12.2026: Mac dostawał tmpErr, po OTA OFF/ON od razu wszedł).
+  // Więc gdy nikt nie został w sieci, uruchom ją od nowa; skrypty na Macu same ponawiają łączenie.
+  if (restartSieciOd && millis() - restartSieciOd > 1000) {
+    restartSieciOd = 0;
+    bool wymus = restartMimoKlientow;
+    restartMimoKlientow = false;
+    if (!otaTrwa && (wymus || WiFi.softAPgetStationNum() == 0)) {
+      Serial.println("DIAG WIFI RESTART SIECI");
+      wylaczOta();
+      wlaczOta();
+      return;
+    }
+  }
   if (!otaTrwa && millis() - otaOd > OTA_CZAS_MS) wylaczOta();
 }
 
@@ -571,6 +647,20 @@ extern "C" bool verifyRollbackLater() { return true; }
 static uint32_t ramekCan = 0;
 static bool wersjaPotwierdzona = false;
 static const uint32_t POTWIERDZ_PO_MS = TEST_NA_BIURKU ? 120000 : 20000;   // na biurku czas na test powrotu
+
+static const char *przyczynaStartu() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "ZASILANIE";
+    case ESP_RST_SW: return "PROGRAM";
+    case ESP_RST_PANIC: return "PANIC";
+    case ESP_RST_INT_WDT: return "INT_WDT";
+    case ESP_RST_TASK_WDT: return "TASK_WDT";
+    case ESP_RST_WDT: return "WDT";
+    case ESP_RST_BROWNOUT: return "BROWNOUT";
+    case ESP_RST_EXT: return "PIN_EN";
+    default: return "INNA";
+  }
+}
 
 static const char *stanWersji() {
   esp_ota_img_states_t s;
@@ -602,7 +692,8 @@ static void przedstawSie() {
     Serial.printf("DIAG ACK %s\n", AUTO_POTWIERDZA_RAMKI ? "ON" : "OFF");
   }
   Serial.printf("OTA %s\n", otaWl ? "ON" : "OFF");
-  Serial.printf("WERSJA %s %s %s %s\n", __DATE__, __TIME__, esp_ota_get_running_partition()->label, stanWersji());
+  Serial.printf("WERSJA %s %s %s %s START %s\n", __DATE__, __TIME__, esp_ota_get_running_partition()->label,
+                stanWersji(), przyczynaStartu());
 }
 
 static void obsluzPolecenie(String linia) {

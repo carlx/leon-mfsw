@@ -25,8 +25,13 @@
     trakcie zapisu flash) i zerwane połączenie przy 7% (Bluetooth na czas wgrywania wyłączany).
     **Program w aucie ma jeszcze ten błąd:** wgranie do auta może się nie udać za pierwszym razem
     (płytka wtedy wraca do starej wersji, nic się nie psuje), powtarzać do skutku;
-  - Mac przełączony na „Leon-OTA” nie ma internetu: skrypty uruchamia użytkownik (`! …`), same
-    wracają do domowego WiFi.
+  - Mac przełączony na „Leon-OTA” nie ma internetu przez WiFi. **Rozwiązanie (sprawdzone
+    13.12.2026): iPhone kablem USB z Hotspotem osobistym** (dane komórkowe włączone) i w Ustawieniach
+    → Sieć kolejność usług **iPhone USB nad Wi-Fi**. Wtedy internet idzie kablem, WiFi jest wolne dla
+    płytki i Claude sam uruchamia skrypty. Bez kabla: skrypty uruchamia użytkownik (`! …`).
+  - espota czasem zgłasza „No response after upload completion”, choć program jest wgrany (płytka od
+    razu się restartuje). Skrypt pisze wtedy „PRAWDOPODOBNIE WGRANE”; sprawdzenie: podsłuch WiFi,
+    pierwsza linia `# WERSJA <data> <godzina> <app0|app1> <OK|DO_SPRAWDZENIA>`.
 - **Następny etap: PCM5102A** (muzyka przez ESP32 i komunikaty, w tym ostrzeżenie o słabym
   akumulatorze). Plan w `docs/notatki-bluetooth-audio.md`, sekcja „Ustalenia 13.12.2026”.
 - **Też w planie:** automatyczne przełączanie radia na AUX przez CAN (ESP32 wysyła ⟳), najpierw
@@ -317,3 +322,27 @@ może trzymać CAN), sprawdzić po montażu. Dla trybu uśpienia (zapas): „bra
 - Nie rozszerzać zakresu bez pytania. Luźne burze mózgów zapisywać tylko na prośbę.
 - Nie kupować niczego i nie klikać „Kupuję”/„Zapłać” na Allegro/AliExpress; nie obchodzić
   zabezpieczeń antybotowych.
+
+## 13.12.2026 wieczorem: auto, wyniki i otwarty problem
+- W aucie działa wersja z 13.12 17:20 (słabsze nadawanie WiFi 8,5 dBm, przyczyna startu w linii `# WERSJA`).
+  OTA z laptopa w aucie (internet przez iPhone USB) działa; czasem Mac kilka razy nie widzi Leon-OTA, wtedy ponowić.
+- Podsłuch na postoju (zapłon ON, silnik wyłączony): 5 min, ok. 215 ramek/s, bez strat. Radio nie nadaje źródła
+  po CAN (szczegóły w docs/notatki-bluetooth-audio.md).
+- **Otwarte: przy pracującym silniku podsłuch WiFi staje po ok. 1 s** (3 próby). Płytka się nie restartuje
+  (START ZASILANIE, przyciski działają), a Mac potem nie może dołączyć do Leon-OTA (błąd -3925 tmpErr).
+- **Poprawione w domu 13.12 wieczorem (płytka na biurku z USB, czeka na wgranie do auta przez OTA):**
+  - wysyłanie do laptopa bez czekania (`send(..., MSG_DONTWAIT)`); 5 s bez postępu = zamknięcie połączenia;
+  - po odłączeniu laptopa (lub zastoju) płytka po 1 s restartuje swoją sieć. Powód: po zerwaniu sieć płytki
+    nie wpuszczała już tego samego Maca (tmpErr, powód 209 = SA query/PMF), dopiero OTA OFF/ON pomagało;
+  - linia `# WERSJA` podaje też `ODLACZEN`, `POWOD` (kod przyczyny z WiFi, np. 8 = laptop sam wyszedł,
+    200 = brak sygnału) i `ZASTOJOW`; przez USB `DIAG WIFI LAPTOP ODLACZONY powod=…`, `DIAG WIFI RESTART SIECI`;
+  - moc nadawania 15 dBm (8,5 było za mało, restartu z napięcia nigdy nie było);
+  - `tools/podsluch-wifi.sh` po 6 s ciszy sam łączy się od nowa i dopisuje do tego samego pliku, przerwę
+    opisuje linia `# LAPTOP PRZERWA`.
+  - Po każdej przerwie skrypt wyłącza i włącza WiFi Maca (czyste dołączenie): inaczej Mac trzymał stary
+    adres z sieci płytki i nowe połączenie zrywało się po 2 s.
+  - Testy na biurku (wersja TEST_NA_BIURKU, 100 ramek/s): wyłączenie WiFi Maca na 10 s → przerwa ok. 15 s;
+    **odcięcie zaporą pf na 15 s (łącze „bez pożegnania”, jak zanik sygnału) → jedna przerwa ok. 17 s**,
+    płytka: ZASTOJ po 5 s, restart sieci, potem nagrywa dalej. Płytka przez cały czas odpowiadała po USB.
+  - Następnie w aucie: OTA tej wersji, potem podsłuch w jeździe; z linii `# WERSJA`/`# LAPTOP PRZERWA`
+    będzie widać, dlaczego łącze się zrywa przy pracującym silniku.

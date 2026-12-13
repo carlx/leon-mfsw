@@ -105,7 +105,19 @@ Połączenia: VIN, GND, BCK → GPIO26, LCK → GPIO25, DIN → GPIO22.
   włożonym radiem przy przełączaniu źródeł, szukać ramki stanu radia. Wcześniejsze podsłuchy były
   bez radia, więc ramek radia jeszcze nie znamy.
 
-### Plan: automatyczne przełączanie radia na AUX przez CAN (ustalone 13.12.2026, robimy)
+### Wynik podsłuchu z włożonym radiem (13.12.2026, przez WiFi, 65 tys. ramek, ok. 215/s)
+
+- **Radio nie nadaje po CAN, jakie źródło gra.** Przy FM, CD, AUX, AM żadna ramka się nie zmieniła.
+  Nowe ID przy włożonym radiu: 0x439 (0B01…, pewnie zarządzanie siecią radia) i 0x661
+  (8300000000000000, stałe).
+- **Krótkie ⟳ zmienia źródło tylko w obrębie grupy:** z FM → AM, z CD → AUX, z AUX dalej AUX (bez
+  płyty). Przyciski grup na radiu: FM, AM, CD/AUX (oraz AUDIO, PROG).
+- Wniosek: ESP32 nie wie, na jakim źródle jest radio, a ⟳ z FM nie dojdzie do AUX. Automatyczne
+  przełączanie na AUX przez CAN **odpada** (chyba że kiedyś wyjdzie inaczej, np. długie ⟳).
+  Radio pamięta ostatnie źródło, więc przy słuchaniu muzyki przez AUX i tak zostaje na AUX.
+  Komunikaty (np. słaby akumulator) słychać tylko na AUX.
+
+### (Nieaktualne po podsłuchu) Plan: automatyczne przełączanie radia na AUX przez CAN
 
 1. **Podsłuch przez WiFi** (nowa funkcja programu, wgrana przez OTA): w trybie „Leon-OTA” ESP32
    wysyła odebrane ramki CAN do laptopa, który je zapisuje. Bez wyjmowania radia. Przyda się też
